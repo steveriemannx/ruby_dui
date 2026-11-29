@@ -150,11 +150,11 @@ The bindings for all six platform/backend combinations are generated and checked
 exercised on macOS in this checkout; Windows, Linux and FreeBSD need their own dui build
 and toolchain, which is what the build selects through `DUI_RUBY_PLATFORM`.
 `Dui::PLATFORM` reports the backend the loaded extension was built for, and the test
-suite uses it to skip the checks dui's X11 and Wayland backends cannot satisfy: their
-`Clipboard::SetClipboardText` is a stub returning `false`, and their
-`NativeWindow::OnFinalMessage` is empty, so a closed window is never deleted (the
-liveness guard is still covered there by replacing the control tree, whose deferred
-deletion does run).
+suite uses it to skip the checks a backend cannot satisfy: `Clipboard::SetClipboardText`
+is a stub returning `false` on X11 and Wayland, and the X11 native leaves
+`NativeWindow::OnFinalMessage` empty, so there a closed window is never deleted (the
+liveness guard is still covered by replacing the control tree, whose deferred deletion
+does run).
 
 ## How it is put together
 

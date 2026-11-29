@@ -112,7 +112,8 @@ class TestControlApi < Minitest::Test
   def test_dead_object_guard_on_a_replaced_tree
     # The guard is not tied to closing the window: AttachBox replaces the control tree
     # and defers the old one's deletion to the next safe point in the message loop.
-    # That path runs on every backend, including the ones that never delete a window.
+    # That covers the guard on a backend whose window destruction is not implemented
+    # (X11 today), where the first test is skipped.
     #
     # Not written with DuiTest.with_window: its teardown closes the window after a run
     # has returned, and on Wayland run() has already disconnected the wl_display by
@@ -132,9 +133,11 @@ class TestControlApi < Minitest::Test
     Dui.set_timer(-> { Dui.quit }, 400, 1)
     Dui.run
 
+    # Only the replaced tree is asserted: the window itself is gone by now where dui
+    # destroys it, and stays alive where it does not -- the old wrappers must be dead
+    # either way.
     assert_raises(Dui::DeadObjectError) { old_label.text }
     assert_raises(Dui::DeadObjectError) { old_root.name }
-    assert_equal "root", form.root.name
   end
 
   def test_find_returns_the_dynamic_type

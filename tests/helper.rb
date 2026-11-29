@@ -10,9 +10,11 @@
 # little after the close is what lets the destruction actually run -- which is exactly
 # the case the liveness guard exists for, so the tests exercise it rather than avoid it.
 #
-# That only holds where dui's native backend finishes the job. On X11 and Wayland
-# NativeWindow::OnFinalMessage is empty, so a closed window survives until the process
-# exits; the capability predicates below let a test say so instead of failing.
+# That only holds where dui's native backend finishes the job. The Wayland backend
+# forwards the finalize message to the window (fix for the leak it used to have); the
+# X11 backend still leaves NativeWindow::OnFinalMessage empty, so there a closed window
+# survives until the process exits. The capability predicate below lets a test say so
+# instead of failing.
 
 require "minitest/autorun"
 require "dui"
@@ -20,13 +22,12 @@ require "dui"
 module DuiTest
   module_function
 
-  # The backend this extension was built for (see Dui::PLATFORM). dui's X11 and
-  # Wayland natives do not implement window destruction and stub the clipboard out
-  # (src/Core/NativeWindow_X11.cpp, src/Core/NativeWindow_Wayland.cpp,
-  # src/Core/X11Platform.cpp, src/Utils/Clipboard_Wayland.cpp), so those features are
-  # only testable on macOS and Windows.
+  # The backend this extension was built for (see Dui::PLATFORM). dui's X11 native does
+  # not implement window destruction, and both X11 and Wayland stub the clipboard out
+  # (src/Core/NativeWindow_X11.cpp, src/Core/X11Platform.cpp,
+  # src/Utils/Clipboard_Wayland.cpp), so those features are only testable elsewhere.
   def window_destruction_supported?
-    %w[macos windows].include?(Dui::PLATFORM)
+    %w[macos windows linux-wayland freebsd-wayland].include?(Dui::PLATFORM)
   end
 
   def clipboard_supported?
