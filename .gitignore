@@ -1,0 +1,12 @@
+/build/
+/.dui-prefix/
+/.gems/
+/.home/
+/.cache/
+/lib/dui/_native.bundle
+/lib/dui/resources/
+*.o
+*.so
+*.dylib
+*.gem
+.DS_Store
