@@ -83,11 +83,23 @@ void NoteIfTracked(T* object)
     }
 }
 
+/** Raise unless the caller is on the UI thread.
+ *
+ * Every entry point that touches dui state calls this, directly or through
+ * RequireLive(). It matters because Run() releases the GVL, which leaves other Ruby
+ * threads free to call into dui while the loop is running -- and dui asserts the UI
+ * thread in dozens of places.
+ */
+void RequireUIThread();
+
 /** Throw DeadObjectError unless the object recorded at this address is alive.
  *
  * Every bound method the generator emits starts with this. The receiver has already
  * been unwrapped from the Ruby wrapper by Rice at that point, so only its address is
  * touched -- never the storage of a destroyed object.
+ *
+ * It also enforces the single-threaded contract: dui is not thread-safe, so a call
+ * made off the UI thread has to fail here rather than corrupt a window's state.
  */
 template <class T>
 void RequireLive(T* object)
@@ -96,6 +108,7 @@ void RequireLive(T* object)
     {
         throw DeadObjectError();
     }
+    RequireUIThread();
 }
 
 // ---------------------------------------------------------------------------
@@ -116,14 +129,6 @@ void Run();
 void Quit();
 
 void Shutdown();
-
-/** Raise unless the caller is on the UI thread.
- *
- * Every entry point that touches dui state calls this. It matters because Run()
- * releases the GVL, which leaves other Ruby threads free to call into dui while the
- * loop is running -- and dui asserts the UI thread in dozens of places.
- */
-void RequireUIThread();
 
 bool IsUIThread();
 

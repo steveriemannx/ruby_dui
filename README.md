@@ -149,12 +149,18 @@ The bindings for all six platform/backend combinations are generated and checked
 `ctest` verifies them against dui's headers. Building and running the extension was
 exercised on macOS in this checkout; Windows, Linux and FreeBSD need their own dui build
 and toolchain, which is what the build selects through `DUI_RUBY_PLATFORM`.
+`Dui::PLATFORM` reports the backend the loaded extension was built for, and the test
+suite uses it to skip the checks dui's X11 and Wayland backends cannot satisfy: their
+`Clipboard::SetClipboardText` is a stub returning `false`, and their
+`NativeWindow::OnFinalMessage` is empty, so a closed window is never deleted (the
+liveness guard is still covered there by replacing the control tree, whose deferred
+deletion does run).
 
 ## How it is put together
 
 | Concern | Where | Why it works the way it does |
 |---|---|---|
-| Liveness | `ext/guard.cpp`, `ext/dui_ruby.h` | dui owns every window and control, so a Ruby wrapper can outlive its object. Every bound method resolves its receiver through `RequireLive()`, which checks a `weak_ptr` on dui's own `WeakFlag` — reading only the control block, so it stays valid after the object is freed. A stale wrapper raises `Dui::DeadObjectError`. |
+| Liveness | `ext/guard.cpp`, `ext/dui_ruby.h` | dui owns every window and control, so a Ruby wrapper can outlive its object. Every bound method resolves its receiver through `RequireLive()`, which checks a `weak_ptr` on dui's own `WeakFlag` — reading only the control block, so it stays valid after the object is freed. A stale wrapper raises `Dui::DeadObjectError`. The same gate requires the calling thread to be the one that called `Dui.startup`, because dui itself is single-threaded; background threads go through `post_to_ui`. |
 | Events | `ext/registry.cpp` | Handlers are stored Ruby-side and referenced by an integer, never captured in the C++ lambda: a captured `VALUE` would be released inside the message loop, where the GVL has been handed away. |
 | GVL | `ext/app.cpp`, `ext/registry.cpp` | The message loop runs on the calling thread with the GVL released, so other Ruby threads keep working. Callbacks re-acquire it on re-entry (`rb_thread_call_with_gvl`), and skip the acquisition when Ruby is already driving (`CreateWnd`, `send_event`). |
 | Window subclassing | `ext/ruby_window.cpp` | A Rice director dispatches dui's virtuals into Ruby. `on_init_window` runs Ruby first and then always chains to `WindowImplBase`, which needs the control tree to exist before it can bind the caption buttons. |
