@@ -89,6 +89,10 @@ class TestControlApi < Minitest::Test
   end
 
   def test_dead_object_guard
+    unless DuiTest.window_destruction_supported?
+      skip "dui's X11/Wayland native windows are never deleted (NativeWindow::OnFinalMessage is empty)"
+    end
+
     DuiTest.with_window do |form|
       label = Dui::Label.new(form.root, text: "alive")
       form.root.add_item(label)
@@ -103,6 +107,34 @@ class TestControlApi < Minitest::Test
       assert_match(/destroyed/, error.message)
       assert_raises(Dui::DeadObjectError) { form.find("root") }
     end
+  end
+
+  def test_dead_object_guard_on_a_replaced_tree
+    # The guard is not tied to closing the window: AttachBox replaces the control tree
+    # and defers the old one's deletion to the next safe point in the message loop.
+    # That path runs on every backend, including the ones that never delete a window.
+    #
+    # Not written with DuiTest.with_window: its teardown closes the window after a run
+    # has returned, and on Wayland run() has already disconnected the wl_display by
+    # then. Closing from inside the loop is the supported order.
+    form = DuiTest.window
+    old_root = form.root
+    old_label = Dui::Label.new(old_root, text: "doomed")
+    old_root.add_item(old_label)
+
+    replacement = Dui::VBox.new(form, name: "root")
+    form.attach_box(replacement)
+    # The deferred deletion is flushed at the top of a paint pass or message dispatch,
+    # so the window has to be shown and pumped for the old tree to go away.
+    form.show_window
+
+    Dui.set_timer(-> { form.close }, 200, 1)
+    Dui.set_timer(-> { Dui.quit }, 400, 1)
+    Dui.run
+
+    assert_raises(Dui::DeadObjectError) { old_label.text }
+    assert_raises(Dui::DeadObjectError) { old_root.name }
+    assert_equal "root", form.root.name
   end
 
   def test_find_returns_the_dynamic_type
@@ -159,7 +191,12 @@ class TestControlApi < Minitest::Test
       box.add_item(label)
       assert_equal box, label.get_parent
       assert_equal form, label.get_window
-      assert_nil form.root.get_parent
+      # A platform without a system-provided shadow (X11, Wayland, and a non-layered
+      # window elsewhere) wraps the attached root in dui's ShadowBox, so the box passed
+      # to attach_box is one level below the window's root control. macOS and Windows
+      # use the OS shadow and leave the attached box as the root.
+      assert_nil form.root.get_parent&.get_parent,
+                 "the attached root may sit in one framework wrapper, no deeper"
     end
   end
 end

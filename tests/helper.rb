@@ -9,12 +9,29 @@
 # message before the message that deletes the window is processed. A timer that quits a
 # little after the close is what lets the destruction actually run -- which is exactly
 # the case the liveness guard exists for, so the tests exercise it rather than avoid it.
+#
+# That only holds where dui's native backend finishes the job. On X11 and Wayland
+# NativeWindow::OnFinalMessage is empty, so a closed window survives until the process
+# exits; the capability predicates below let a test say so instead of failing.
 
 require "minitest/autorun"
 require "dui"
 
 module DuiTest
   module_function
+
+  # The backend this extension was built for (see Dui::PLATFORM). dui's X11 and
+  # Wayland natives do not implement window destruction and stub the clipboard out
+  # (src/Core/NativeWindow_X11.cpp, src/Core/NativeWindow_Wayland.cpp,
+  # src/Core/X11Platform.cpp, src/Utils/Clipboard_Wayland.cpp), so those features are
+  # only testable on macOS and Windows.
+  def window_destruction_supported?
+    %w[macos windows].include?(Dui::PLATFORM)
+  end
+
+  def clipboard_supported?
+    %w[macos windows].include?(Dui::PLATFORM)
+  end
 
   def started?
     @started ||= false

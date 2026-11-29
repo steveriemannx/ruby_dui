@@ -29,6 +29,34 @@ endif()
 if(NOT DEFINED DUI_PREFIX)
   set(DUI_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/.dui-prefix")
 endif()
+if(NOT EXISTS "${DUI_PREFIX}/lib/cmake/dui/duiConfig.cmake")
+  message(FATAL_ERROR
+    "dui is not installed at DUI_PREFIX=${DUI_PREFIX}\n"
+    "Build it first:\n"
+    "  cmake --install ${DUI_ROOT}/build --prefix ${DUI_PREFIX}")
+endif()
+
+# On Unix outside Apple, dui links against pkg-config dependencies (Wayland, EGL,
+# GLES, xkbcommon) whose imported targets its installed duiConfig.cmake refers to
+# but does not recreate. Create them here first, or find_package(dui) fails with
+# "the link interface of dui::dui contains PkgConfig::WAYLAND_CLIENT but the target
+# was not found". Modules pkg-config does not know are skipped, so a dui built for
+# another backend still resolves the rest.
+if(UNIX AND NOT APPLE)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    # Prefix, module-name transform: WAYLAND_CLIENT -> PkgConfig::WAYLAND_CLIENT
+    # from pkg-config module wayland-client.
+    foreach(_ruby_dui_pc EGL GLESV2 WAYLAND_CLIENT WAYLAND_CURSOR WAYLAND_EGL XKBCOMMON)
+      string(TOLOWER "${_ruby_dui_pc}" _ruby_dui_pc_module)
+      string(REPLACE "_" "-" _ruby_dui_pc_module "${_ruby_dui_pc_module}")
+      if(NOT TARGET PkgConfig::${_ruby_dui_pc})
+        pkg_check_modules(${_ruby_dui_pc} QUIET IMPORTED_TARGET "${_ruby_dui_pc_module}")
+      endif()
+    endforeach()
+  endif()
+endif()
+
 list(APPEND CMAKE_PREFIX_PATH "${DUI_PREFIX}")
 find_package(dui CONFIG REQUIRED)
 
@@ -115,6 +143,9 @@ if(NOT _dui_ruby_platform IN_LIST _dui_ruby_platforms)
     "auto, ${_dui_ruby_platforms}")
 endif()
 message(STATUS "ruby_dui: target platform ${_dui_ruby_platform}")
+# Exposed to Ruby as Dui::PLATFORM, which the tests use to tell apart the features
+# each dui backend actually implements (see tests/helper.rb).
+set(DUI_RUBY_PLATFORM_NAME "${_dui_ruby_platform}")
 
 # ---------------------------------------------------------------------------
 # Generated bindings
@@ -166,6 +197,8 @@ target_include_directories(dui_native PRIVATE
   "${RUBY_rubyarchhdrdir}"
   "${RICE_GEM_DIR}/include")
 target_link_libraries(dui_native PRIVATE dui::dui)
+target_compile_definitions(dui_native PRIVATE
+  DUI_RUBY_PLATFORM_NAME="${DUI_RUBY_PLATFORM_NAME}")
 
 set(DUI_RUBY_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/dui")
 set_target_properties(dui_native PROPERTIES

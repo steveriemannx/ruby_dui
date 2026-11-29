@@ -3,6 +3,10 @@ require_relative "helper"
 
 class TestUtils < Minitest::Test
   def test_clipboard_round_trip
+    unless DuiTest.clipboard_supported?
+      skip "dui stubs Clipboard::SetClipboardText out on X11 and Wayland (it returns false)"
+    end
+
     DuiTest.with_window do
       assert Dui.clipboard_set_text("ruby_dui clipboard")
       assert_equal "ruby_dui clipboard", Dui.clipboard_get_text

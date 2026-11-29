@@ -52,6 +52,11 @@ extern "C" DUI_RUBY_EXPORT void Init__native()
     g_dead_object_error = rb_define_class_under(m, "DeadObjectError", rb_eRuntimeError);
     rb_define_const(m, "VERSION",
                     rb_utf8_str_new_cstr("0.1.0"));
+    // The platform this extension was compiled for: macos, windows, linux-x11,
+    // linux-wayland, freebsd-x11 or freebsd-wayland. The tests consult it to know
+    // which dui backend features exist (see tests/helper.rb).
+    rb_define_const(m, "PLATFORM",
+                    rb_utf8_str_new_cstr(DUI_RUBY_PLATFORM_NAME));
 
     // A DeadObjectError raised from a binding has to arrive as Dui::DeadObjectError,
     // not as the opaque RuntimeError Rice would otherwise produce. The handler runs
