@@ -14,19 +14,28 @@ class TestWindow < Minitest::Test
     end
   end
 
-  def test_native_fullscreen_opt_in
-    DuiTest.with_window(title: "fullscreen opt-in", width: 320, height: 240) do |form|
-      # dui 0.1.0's fullscreen rework: the platform-native transition (macOS Spaces)
-      # is opt-in, and toggling it must not itself change the fullscreen state.
+  def test_native_fullscreen_default_and_toggle
+    DuiTest.with_window(title: "native fullscreen", width: 320, height: 240) do |form|
       assert_respond_to form, :set_native_fullscreen_enabled
       assert_respond_to form, :is_native_fullscreen_enabled
-      refute form.is_native_fullscreen_enabled, "native fullscreen starts disabled"
 
+      # dui's fullscreen rework enables the platform-native transition (macOS Spaces)
+      # by default on macOS, where the cover-the-screen fallback looks wrong. The X11,
+      # Wayland and Windows backends keep their own fullscreen handling and start
+      # disabled.
+      native_by_default = RUBY_PLATFORM.include?("darwin")
+      assert_equal native_by_default, form.is_native_fullscreen_enabled,
+                   "native fullscreen default on #{RUBY_PLATFORM}"
+
+      # Toggling the opt-in only changes that flag; it must not change the fullscreen
+      # state by itself.
       form.set_native_fullscreen_enabled(true)
       assert form.is_native_fullscreen_enabled
 
       form.set_native_fullscreen_enabled(false)
       refute form.is_native_fullscreen_enabled
+
+      form.set_native_fullscreen_enabled(native_by_default)
     end
   end
 
